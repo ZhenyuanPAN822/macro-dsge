@@ -1,0 +1,81 @@
+# DSGE 读数 → 美股的回测设定（预先登记）
+#
+# 这份文件在看到任何样本外结果之前写好，回测只按这里的设定跑一遍。报告里的每个
+# 变体都列在 [variants]，用于计算“试了多少次”的折扣（Deflated Sharpe）。改动这里
+# 任何一项都要在报告里说明，并重新计数。
+
+[sample]
+# 决策日 = 每月最后一个交易日收盘。特征只用当天已公布的数据（见 backtest/pit.py）
+# 和当天之前估计的参数版本（见 backtest/params.py）。
+first_decision = "2001-01-31"       # 第一份参数版本（2000-12-29）之后的第一个月末
+min_train_months = 84               # 样本外从第一个有 7 年训练数据的月份开始
+refit_month = 1                     # 每年 1 月月末重新训练（扩展窗口）
+# 决策日 D 的训练样本 = 所有 (月末 m 的特征, m+1 月收益) 且 m+1 月 ≤ D 所在月
+
+[returns]
+source = "Kenneth French Data Library（CRSP，含分红）"
+market = "Mkt-RF + RF"              # 全市场市值加权
+industries = "12_Industry_Portfolios（市值加权）"
+cost_bps = 10                       # 单边换手成本，基点
+
+[model]
+# 学习模型：两个树模型的平均。超参数事先固定，样本外不调。
+# 训练标签在训练窗口内按 1%/99% 分位数截尾，只影响拟合，不影响评估。
+ensemble = ["gbt", "rf"]
+winsorize = 0.01
+seed = 20261126
+
+[model.gbt]
+max_depth = 2
+learning_rate = 0.05
+max_iter = 150
+min_samples_leaf = 20
+l2_regularization = 1.0
+
+[model.rf]
+n_estimators = 500
+max_depth = 3
+min_samples_leaf = 10
+max_features = 0.33
+
+[strategy.timing]
+# 择时：预测下月超额收益 > 0 就持有全市场，否则持有国库券。
+rule = "long_if_positive"
+
+[strategy.rotation]
+# 行业轮动：12 个行业池化训练（宏观特征 + 行业哑变量），目标是该行业下月超额收益减
+# 12 个行业的平均。每月等权持有预测最高的 3 个行业。
+top_k = 3
+
+[features]
+# DSGE 特征：模型读数（当季估计），不是原始数据。
+dsge_levels = [
+  "agg_output_gap", "agg_gdp_growth", "agg_core_pce",
+  "hh_real_rate_gap", "hh_demand_shock",
+  "firm_price_markup", "firm_marginal_cost", "firm_investment_efficiency", "firm_tobin_q",
+  "fin_spread", "fin_net_worth", "fin_risk_shock",
+  "cb_policy_shock", "cb_forward_guidance", "cb_expected_rate_4q",
+  "sup_tfp_growth", "anc_inflation_target", "anc_natural_rate",
+]
+dsge_changes_3m = ["agg_output_gap", "hh_real_rate_gap", "fin_spread", "agg_core_pce"]
+# 产出缺口按冲击来源分解（哪类冲击在推动经济）
+gap_contributions = ["demand_household", "investment", "financial", "monetary", "technology", "price_markup"]
+
+# 对照：同一批时点原始数据，不经过 DSGE（检验模型结构有没有增加信息）
+raw_macro = [
+  "gdp_growth_q", "core_pce_yoy", "core_pce_3m", "real_pce_yoy", "hours_yoy", "deflator_q",
+  "ffr", "y10", "term_spread", "baa_spread", "spf_infl10", "wage_growth_yoy",
+]
+raw_changes_3m = ["ffr", "y10", "baa_spread", "core_pce_yoy"]
+
+[variants]
+# 报告里出现的全部组合（用于多重检验折扣）。基准不计入。
+list = [
+  "timing:dsge", "timing:raw", "timing:dsge+raw",
+  "rotation:dsge", "rotation:raw", "rotation:dsge+raw",
+]
+
+[placebo]
+# 把目标序列整体按块循环平移（保留自相关），重跑完整的滚动训练，得到“没有信号时”的分布。
+runs = 200
+block_months = 12

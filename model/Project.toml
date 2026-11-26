@@ -1,0 +1,7 @@
+[deps]
+DSGE = "6cf23378-2c47-544c-b0c3-6efefe57ca11"
+JSON3 = "0f8b85d8-7281-11e9-16c2-39a750bddbf1"
+ModelConstructors = "e47e5152-bd14-11e9-1b46-c951f0a7041d"
+OrderedCollections = "bac558e1-5e72-5ebc-8fee-abe8a469f55d"
+SMC = "c6043b28-c053-11e9-348c-19d3cb73bbb3"
+StateSpaceRoutines = "261fd431-d7e4-51f7-86ab-ce9e57fc1fff"

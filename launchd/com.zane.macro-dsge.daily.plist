@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Daily macro-dsge update: 06:30 and 10:30 New York time, and at login.
+     Missed times while the Mac sleeps run on wake. Install or remove with scripts/schedule.sh,
+     which fills in __ROOT__ (this checkout), __UV__ (path to uv) and __UVDIR__ (its folder). -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.zane.macro-dsge.daily</string>
+  <key>ProgramArguments</key><array>
+    <string>__UV__</string><string>run</string><string>--frozen</string><string>--quiet</string>
+    <string>macro-dsge</string><string>update</string><string>--quiet</string>
+  </array>
+  <key>WorkingDirectory</key><string>__ROOT__</string>
+  <key>StartCalendarInterval</key><array>
+    <dict><key>Hour</key><integer>6</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>30</integer></dict>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>EnvironmentVariables</key><dict>
+    <key>TZ</key><string>America/New_York</string>
+    <key>PATH</key><string>__UVDIR__:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>StandardOutPath</key><string>__ROOT__/logs/daily.log</string>
+  <key>StandardErrorPath</key><string>__ROOT__/logs/daily.log</string>
+</dict>
+</plist>

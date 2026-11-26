@@ -1,0 +1,139 @@
+# 原始数据序列清单
+#
+# 每条序列是一个免费、公开的数据源。observables.py 把它们变成模型的季度观测变量；
+# proxies.toml 用其中的日度、月度序列给当季提供提前信号。
+#
+# provider:
+#   fred    FRED 公共 CSV（无需 API key）：https://fred.stlouisfed.org/graph/fredgraph.csv?id=<id>
+#   gsw     美联储 Gürkaynak-Sack-Wright 零息收益率曲线（日度），列名即 <column>
+#   spf     费城联储 Survey of Professional Forecasters 均值，meanLevel.xlsx 的 <sheet> 页
+#   fernald 旧金山联储 Fernald 季度 TFP，quarterly_tfp.xlsx 的 quarterly 页 <column> 列
+#
+# freq: D 日度 / M 月度 / Q 季度。季度化一律取季内均值（与纽约联储从 FRED 取季度均值一致）。
+# nyfed: 纽约联储 Model 1002 原本用的数据代码；标注 "替代" 的是付费 Haver 数据的免费替代。
+
+[series.GDP]
+provider = "fred"
+freq = "Q"
+desc = "名义 GDP（十亿美元，季调年化）"
+nyfed = "GDP__FRED"
+
+[series.GDI]
+provider = "fred"
+freq = "Q"
+desc = "名义 GDI（国内总收入）"
+nyfed = "GDI__FRED"
+
+[series.GDPDEF]
+provider = "fred"
+freq = "Q"
+desc = "GDP 平减指数"
+nyfed = "GDPDEF__FRED"
+
+[series.PCEPILFE]
+provider = "fred"
+freq = "M"
+desc = "核心 PCE 价格指数"
+nyfed = "PCEPILFE__FRED"
+
+[series.PCE]
+provider = "fred"
+freq = "M"
+desc = "名义个人消费支出"
+nyfed = "PCE__FRED"
+
+[series.FPI]
+provider = "fred"
+freq = "Q"
+desc = "名义固定私人投资"
+nyfed = "FPI__FRED"
+
+[series.COMPNFB]
+provider = "fred"
+freq = "Q"
+desc = "非农企业部门每小时薪酬"
+nyfed = "COMPNFB__FRED"
+
+[series.AWHNONAG]
+provider = "fred"
+freq = "M"
+desc = "私人非农平均周工时"
+nyfed = "AWHNONAG__FRED"
+
+[series.CE16OV]
+provider = "fred"
+freq = "M"
+desc = "文职就业人数"
+nyfed = "CE16OV__FRED"
+
+[series.CNP16OV]
+provider = "fred"
+freq = "M"
+desc = "16 岁以上文职非机构人口"
+nyfed = "CNP16OV__FRED"
+
+[series.DFF]
+provider = "fred"
+freq = "D"
+desc = "有效联邦基金利率"
+nyfed = "DFF__FRED"
+
+[series.BAA]
+provider = "fred"
+freq = "M"
+desc = "穆迪 Baa 公司债收益率（月度）"
+nyfed = "BAA__FRED；纽约联储 2016Q4 起改接 BAMLC8A0C15PYEY，但 FRED 只公开该序列最近 3 年，这里全程用 BAA"
+
+[series.DBAA]
+provider = "fred"
+freq = "D"
+desc = "穆迪 Baa 公司债收益率（日度，用于当季利差信号）"
+
+[series.GS10]
+provider = "fred"
+freq = "M"
+desc = "10 年期国债收益率（月度）"
+nyfed = "GS10__FRED"
+
+[series.DGS10]
+provider = "fred"
+freq = "D"
+desc = "10 年期国债收益率（日度，用于当季利差信号）"
+
+[series.GDPNOW]
+provider = "fred"
+freq = "Q"
+desc = "亚特兰大联储 GDPNow 当季实际 GDP 增速即时估计（年化 %）"
+
+[series.SVENY10]
+provider = "gsw"
+freq = "D"
+column = "SVENY10"
+desc = "10 年期零息国债收益率（连续复利）"
+nyfed = "FYCCZA__DLX（替代）"
+
+[series.CPI10]
+provider = "spf"
+freq = "Q"
+sheet = "CPI10"
+desc = "SPF 未来 10 年 CPI 通胀预期均值"
+nyfed = "ASACX10__DLX（替代）"
+
+[series.TFP_DTFP]
+provider = "fernald"
+freq = "Q"
+column = "dtfp"
+desc = "Fernald 未经利用率调整的 TFP 增速（年化 %）"
+nyfed = "TFPKQ__DLX（替代）"
+
+[series.TFP_ALPHA]
+provider = "fernald"
+freq = "Q"
+column = "alpha"
+desc = "Fernald 资本份额 alpha"
+nyfed = "TFPJQ__DLX（替代）"
+
+[series.PCEC96]
+provider = "fred"
+freq = "M"
+desc = "实际个人消费支出（月度，用于当季消费信号）"

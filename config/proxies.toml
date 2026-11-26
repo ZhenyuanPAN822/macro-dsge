@@ -1,0 +1,81 @@
+# 当季代理（混频输入）
+#
+# 季度数据要等季末之后才公布。在那之前，用已经出来的日度、月度数据给当季的
+# 观测变量一个估计，并配一个测量误差方差，一起放进卡尔曼滤波。误差的均值（偏差）
+# 和方差都用历史回测得到：在过去每个季度里模拟“同样只知道这么多数据”的情形，
+# 和事后公布的官方值比较。
+#
+# method:
+#   partial_average  季内至今的均值（利率、利差类）
+#   partial_growth   季内已公布月份均值相对上季均值的增长（通胀、消费）
+#   partial_level    季内已公布月份的水平（工时）
+#   nowcast          外部即时预测（GDPNow），误差按季内进度从 rmse_start 收窄到 rmse_final
+#   policy_path      GSW 收益率曲线推出的未来 1–6 季预期政策利率（替代纽约联储用的 OIS）
+#
+# transform（转成模型单位）:
+#   rate               年化 % → 季度利率（除以 4）
+#   growth             100 × 对数增长
+#   growth_percapita   再减去人口（HP 滤波后）增长
+#   hours              100 × log(3 × 人均周工时 / 100)
+#   annualized_growth_percapita  年化增速 → 季度对数增长再减人口增长
+#
+# 想换代理或加新代理，只改这个文件；observables.py 里的官方定义不用动。
+
+[proxy.obs_nominalrate]
+method = "partial_average"
+series = ["DFF"]
+transform = "rate"
+desc = "季内至今有效联邦基金利率均值"
+
+[proxy.obs_spread]
+method = "partial_average"
+series = ["DBAA", "DGS10"]
+combine = "diff"
+transform = "rate"
+desc = "季内至今 Baa 公司债与 10 年国债利差均值（日度）"
+
+[proxy.obs_longrate]
+method = "partial_average"
+series = ["SVENY10"]
+transform = "rate"
+desc = "季内至今 10 年期零息国债收益率均值"
+
+[proxy.obs_corepce]
+method = "partial_growth"
+series = ["PCEPILFE"]
+transform = "growth"
+desc = "已公布月份核心 PCE 均值相对上季的增长"
+
+[proxy.obs_consumption]
+method = "partial_growth"
+series = ["PCEC96"]
+transform = "growth_percapita"
+desc = "已公布月份实际消费均值相对上季的人均增长"
+
+[proxy.obs_hours]
+method = "partial_level"
+series = ["AWHNONAG", "CE16OV"]
+combine = "product"
+transform = "hours"
+desc = "已公布月份的人均周工时"
+
+[proxy.obs_gdp]
+method = "nowcast"
+series = ["GDPNOW"]
+transform = "annualized_growth_percapita"
+rmse_final = 1.2   # 年化百分点，季末最后一次 GDPNow 的典型误差
+rmse_start = 2.5   # 年化百分点，季初的典型误差
+desc = "亚特兰大联储 GDPNow 当季预测"
+
+[proxy.policy_path]
+method = "policy_path"
+series = ["GSW"]
+horizons = 6
+noise_annual_bp = 15   # 期限溢价和国债-OIS 基差带来的误差，年化基点
+history_start = "2008-10-01"
+desc = "GSW 零息曲线隐含的未来 1–6 季平均远期利率，代替 OIS 预期路径"
+
+[settings]
+# 回测误差时排除的季度（疫情冲击期数据会让误差方差失真）
+error_exclude = ["2020-04-01", "2020-07-01", "2020-10-01", "2021-01-01"]
+error_history_start = "1990-01-01"

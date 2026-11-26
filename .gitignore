@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Downloaded data and generated outputs stay local
+# (results/backtest/ is the published copy of the backtest results)
+data/
+output/
+logs/
+
+# Julia build artifacts
+model/Manifest-v*.toml
+
+# Widget build output
+widget/build/
+
+# Per-machine settings (LLM endpoint and model; keys live in the Keychain)
+config/local.toml
+
+# macOS
+.DS_Store
