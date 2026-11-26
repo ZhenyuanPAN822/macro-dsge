@@ -23,6 +23,11 @@ from functools import lru_cache
 
 import numpy as np
 import pandas as pd
+from pandas.tseries.holiday import (
+    AbstractHolidayCalendar, DateOffset, GoodFriday, Holiday, USLaborDay, USMemorialDay, USPresidentsDay,
+    USThanksgivingDay, nearest_workday, sunday_to_monday,
+)
+from dateutil.relativedelta import MO
 
 from macro_dsge.paths import DATA_DIR
 
@@ -32,10 +37,34 @@ META_FILE = DATA_DIR / "backtest" / "features_meta.json"
 _PIT = None
 
 
+class NYSECalendar(AbstractHolidayCalendar):
+    """NYSE full-day closures (regular holidays; the one-off closures are in SPECIAL_CLOSURES)."""
+    rules = [
+        Holiday("New Year's Day", month=1, day=1, observance=sunday_to_monday),  # Saturday: no Friday closure
+        Holiday("Martin Luther King Jr. Day", month=1, day=1, start_date="1998-01-01", offset=DateOffset(weekday=MO(3))),
+        USPresidentsDay, GoodFriday, USMemorialDay,
+        Holiday("Juneteenth", month=6, day=19, start_date="2022-01-01", observance=nearest_workday),
+        Holiday("Independence Day", month=7, day=4, observance=nearest_workday),
+        USLaborDay, USThanksgivingDay,
+        Holiday("Christmas", month=12, day=25, observance=nearest_workday),
+    ]
+
+
+SPECIAL_CLOSURES = pd.to_datetime(["2001-09-11", "2001-09-12", "2001-09-13", "2001-09-14", "2004-06-11",
+                                   "2007-01-02", "2012-10-29", "2012-10-30", "2018-12-05", "2025-01-09"])
+
+
 def decision_days(first: str, last: str) -> list[pd.Timestamp]:
-    """Last business day of every month from ``first`` through ``last``."""
+    """Last NYSE trading day of every month from ``first`` through ``last``.
+
+    The label is the following calendar month's return, which starts at this day's close,
+    so the decision must be on a trading day: when the last weekday is a market holiday
+    (Good Friday, Memorial Day), data released that day comes after the return window opens.
+    """
     ends = pd.date_range(first, last, freq="ME")
-    return [pd.offsets.BDay().rollback(d) for d in ends]
+    hol = NYSECalendar().holidays(ends[0] - pd.Timedelta(days=40), ends[-1]).union(SPECIAL_CLOSURES)
+    day = pd.offsets.CustomBusinessDay(holidays=hol)
+    return [day.rollback(d) for d in ends]
 
 
 def _init_worker() -> None:
@@ -89,7 +118,7 @@ def month_features(day: pd.Timestamp, bundle_file: str) -> tuple[dict, dict]:
     from macro_dsge.agents import INDICATORS, SHOCK_GROUPS, evaluate, shock_contributions
     from macro_dsge.pipeline import run_smoother
 
-    b = _bundle(bundle_file)
+    b = _PIT.bundle_for(_bundle(bundle_file), day)
     raw = _PIT.raw(day)
     data = _PIT.model_data(b, day)
     res = run_smoother(b, data)

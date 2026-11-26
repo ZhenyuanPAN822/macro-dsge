@@ -1,0 +1,80 @@
+# DSGE 读数 → 美国国债的回测设定（预先登记）
+#
+# 写于 2026-11-26，在看到任何国债回测结果之前。写这份设定时，作者已经看过：
+#   - 股票回测（config/backtest.toml）的全部结果；
+#   - 股票样本外期间“产出缺口与下月股票收益”的相关系数（-0.16），是在复查股票回测时看到的。
+# 没有看过任何国债收益与任何特征的关系。特征都按已发表文献的理论方向事先定好符号，
+# 不从数据里选。改动这里任何一项，都要在报告里说明并重新计数变体。
+#
+# 吸取股票回测的教训：变量少、方向由理论固定、先做功效测试（能不能检出现实大小的信号）。
+
+[sample]
+# 与股票回测相同：决策日 = 每月最后一个纽约证交所交易日收盘；特征只用当天已公布的数据
+# 和此前估计的参数版本；扩展窗口，每年 1 月重新训练；样本外从有 84 个月训练数据起。
+first_decision = "2001-01-31"
+min_train_months = 84
+refit_month = 1
+
+[asset]
+# 10 年期零息国债，价格由美联储 GSW 曲线（Svensson 参数）计算。
+# 标签 = 从决策日 D 收盘到下一个决策日 D' 收盘的持有期收益：
+#   log 收益 = 10·y10(D) − (10 − Δ)·y(10 − Δ)(D')，Δ = (D' − D) 年，再换成简单收益，
+#   减去 French 数据库同一个月的一月期国库券收益（与股票回测同一口径）。
+maturity_years = 10
+cost_bps = 3                        # 单边换手成本，基点
+history_start = "1971-09-30"        # GSW 10 年期从 1971-08-16 起；历史均值基准从这里开始累计
+
+[features]
+# 特征所用的收益率按 GSW 公布滞后 3 个工作日取值（与 backtest/pit.py 一致）。
+# 每个特征的符号 = 理论预期的方向：+1 表示该值越高，预期 10 年国债超额收益越高。
+#
+# DSGE 特征：
+#   tp10_model    10 年期零息收益率 − 模型推算的未来 40 个季度（k = 1..40）平均预期政策利率
+#                 （年化 %）。与模型自己对 10 年期收益率的测量方程一致（obs_longrate = 这个
+#                 平均值 + 测量误差 e_lr），所以就是模型口径的期限溢价：收益率高于模型认为合理的利率路径时，持有长债的
+#                 预期超额收益更高（Fama–Bliss 1987；Campbell–Shiller 1991；Cochrane–Piazzesi 2005）。
+#   output_gap    模型产出缺口。期限溢价逆周期：经济越弱，预期超额收益越高
+#                 （Ludvigson–Ng 2009；Cooper–Priestley 2009 报告产出缺口也预测国债超额收益）。
+# 原始特征（对照，不经过模型）：
+#   fb10          Fama–Bliss 远期利差：9→10 年远期利率 − 1 年期收益率。
+dsge = { tp10_model = 1, output_gap = -1 }
+raw = { fb10 = 1 }
+
+[model.signed_ols]
+# 带符号约束的线性回归（Campbell–Thompson 2008 的做法）：斜率只能取理论方向或 0，
+# 截距不受约束（期限溢价可以为负，所以预测值不截断）。
+winsorize = 0.01
+
+[model.monotone_trees]
+# 学习模型：与股票回测相同的两个树模型和超参数，只多加单调约束（方向同上）。
+# 模型自己学大小和非线性，但不能学反方向。
+winsorize = 0.01
+seed = 20261126
+gbt = { max_depth = 2, learning_rate = 0.05, max_iter = 150, min_samples_leaf = 20, l2_regularization = 1.0 }
+rf = { n_estimators = 500, max_depth = 3, min_samples_leaf = 10, max_features = 0.33 }
+
+[strategy]
+# 预测下月超额收益 > 0 就持有 10 年零息国债，否则持有国库券。
+rule = "long_if_positive"
+
+[variants]
+# 全部变体 = 2 种学习方法 × 3 组特征 = 6 个；Deflated Sharpe 按 6 次计。
+learners = ["signed_ols", "monotone_trees"]
+feature_sets = ["dsge", "raw", "dsge+raw"]
+
+[benchmarks]
+# 买入持有 10 年零息国债；12 个月时间序列动量（过去 12 个月超额收益 > 0 才持有）。
+names = ["buy_and_hold", "tsmom12"]
+
+[tests]
+# 与股票回测相同：样本外 R²（相对 1971 年以来的历史均值）、Clark–West、相对买入持有的
+# 信息比率与平稳自助法、6 个变体的 Deflated Sharpe、分段（按收益发生的月份）。
+# 安慰剂：两个 DSGE 变体，收益整体循环平移 200 次（平移至少 12 个月）。
+placebo_runs = 200
+placebo_block_months = 12
+
+[power]
+# 先于真实结果运行：往 DSGE 特征里加一个与下月超额收益相关系数为 rho 的合成特征
+# （方向 +1），两种学习方法各跑 10 个随机种子，看 Clark–West p < 0.05 的次数。
+rhos = [0.05, 0.10, 0.15, 0.20]
+seeds = 10

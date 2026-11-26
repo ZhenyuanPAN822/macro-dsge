@@ -81,6 +81,17 @@ def test_parameter_vintage_is_strictly_earlier():
         vintage_for(pd.Timestamp("2000-12-29"), vs)
 
 
+def test_decision_day_is_the_last_trading_day():
+    from macro_dsge.backtest.features import decision_days
+    days = decision_days("2013-03-01", "2024-05-31")
+    got = {d.strftime("%Y-%m") : d.strftime("%Y-%m-%d") for d in days}
+    assert got["2013-03"] == "2013-03-28"      # Good Friday 2013-03-29 (PCE was released that day)
+    assert got["2021-05"] == "2021-05-28"      # Memorial Day 2021-05-31
+    assert got["2024-03"] == "2024-03-28"      # Good Friday 2024-03-29
+    assert got["2018-12"] == "2018-12-31" and got["2022-06"] == "2022-06-30"
+    assert all(d.weekday() < 5 for d in days)
+
+
 def test_label_is_the_following_calendar_month():
     days = pd.DatetimeIndex(["2001-03-30", "2001-12-31", "2004-02-27"])
     assert list(next_month(days).strftime("%Y-%m-%d")) == ["2001-04-30", "2002-01-31", "2004-03-31"]
@@ -138,3 +149,34 @@ def test_point_in_time_refuses_dates_without_records():
         pit.raw(pd.Timestamp("1999-12-31"))         # core PCE records start 2000-08
     with pytest.raises(ValueError):
         pit.raw(pd.Timestamp.today().normalize() + pd.Timedelta(days=1))   # after the download
+
+
+def test_truncated_vintage_falls_back_to_the_last_complete_one():
+    from macro_dsge.backtest.pit import complete_as_of
+    from macro_dsge.data.vintages import fred_as_of
+
+    pit = _pit()
+    t = pit.tables["PCEPILFE"]
+    d = pd.Timestamp("2003-12-31")
+    assert len(fred_as_of(t, d)) < 20                   # ALFRED's 2003-12-23 vintage: history blank
+    s = complete_as_of(t, d)
+    assert len(s) > 500 and s.index.max() < pd.Timestamp("2003-11-01")
+    known = t[t["realtime_start"] <= "2003-12-31"]
+    assert all(((known["date"] == i.strftime("%Y-%m-%d")) & (known["value"].round(6) == round(v, 6))).any()
+               for i, v in s.tail(24).items())
+    assert len(complete_as_of(t, pd.Timestamp("2004-02-27"))) > 500   # complete again later
+
+
+def test_policy_path_withheld_before_the_zero_lower_bound():
+    from macro_dsge.backtest.pit import ZLB_KNOWN
+    from macro_dsge.bundle import load_bundle
+
+    pit = _pit()
+    b = load_bundle()
+    path = [c for c in b.observables if c.startswith("obs_nominalrate") and c != "obs_nominalrate"]
+    before = pit.model_data(b, pd.Timestamp("2008-11-28")).frame[path]
+    after = pit.model_data(b, pd.Timestamp("2008-12-31")).frame[path]
+    assert before.isna().all().all() and after.notna().any().any() and ZLB_KNOWN == pd.Timestamp("2008-12-16")
+    q4 = pd.Timestamp("2008-10-01")
+    assert pit.bundle_for(b, pd.Timestamp("2008-11-28")).regime_for(q4) == 0      # no anticipated shocks yet
+    assert pit.bundle_for(b, pd.Timestamp("2008-12-31")).regime_for(q4) == 1

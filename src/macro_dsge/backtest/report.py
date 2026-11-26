@@ -158,7 +158,7 @@ def fig_importance():
 
 def fig_params():
     rows = {}
-    for f in sorted(PARAM_DIR.glob("mode_*.json")):
+    for f in sorted(PARAM_DIR.glob("mode_????-??-??.json")):     # not the set-aside *.truncated-vintage.json
         d = json.loads(f.read_text())
         rows[f.stem.replace("mode_", "")[:4]] = d["params"] | {"_lp": d["log_posterior"]}
     if not rows:
@@ -200,6 +200,41 @@ def publish() -> list[str]:
     return copied
 
 
+def fig_bond() -> bool:
+    """Treasury backtest (backtest/bond.py): wealth of the main variants and the DSGE position."""
+    from macro_dsge.backtest.bond import RESULT_DIR as BOND_DIR
+
+    path = BOND_DIR / "monthly.csv"
+    if not path.exists():
+        return False
+    m = pd.read_csv(path, index_col=0, parse_dates=True)
+    labels = {"signed_ols:dsge": "DSGE（带方向约束的回归）", "monotone_trees:dsge": "DSGE（单调约束的树模型）",
+              "signed_ols:raw": "Fama–Bliss 远期利差（回归）", "tsmom12": "12 个月动量", "buy_and_hold": "一直持有 10 年零息国债"}
+    styles = {"signed_ols:dsge": {"color": COLORS["dsge"], "linewidth": 1.6},
+              "monotone_trees:dsge": {"color": COLORS["dsge"], "linewidth": 1.0, "linestyle": ":"},
+              "signed_ols:raw": {"color": COLORS["raw"], "linewidth": 1.0},
+              "tsmom12": {"color": COLORS["alt"], "linewidth": 1.0, "linestyle": "--"},
+              "buy_and_hold": {"color": COLORS["bench"], "linewidth": 1.2}}
+    rf = _rf(m.index)
+    fig, axes = plt.subplots(2, 1, figsize=(7.2, 4.6), sharex=True, gridspec_kw={"height_ratios": [3, 1]})
+    for k, lab in labels.items():
+        w = _wealth(m[k], rf)
+        axes[0].plot(w.index, w.values, label=lab, **styles[k])
+    axes[0].set_ylabel("累计净值（含无风险收益）")
+    axes[0].set_title("国债择时：10 年零息国债 vs 国库券（样本外，扣 3bp 成本）", loc="left", fontsize=10)
+    axes[0].legend(frameon=False, fontsize=8)
+    w = m["signed_ols:dsge:weight"].dropna()
+    axes[1].fill_between(next_month(pd.DatetimeIndex(w.index)), 0, w.values, step="pre",
+                         color=COLORS["dsge"], alpha=0.35, linewidth=0)
+    axes[1].set_ylim(0, 1.05)
+    axes[1].set_yticks([0, 1], ["国库券", "国债"])
+    axes[1].set_title("DSGE 回归模型的持仓", loc="left", fontsize=9)
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / "bond.png")
+    plt.close(fig)
+    return True
+
+
 def main() -> int:
     FIG_DIR.mkdir(parents=True, exist_ok=True)
     summary = json.loads((RESULT_DIR / "summary.json").read_text())
@@ -220,6 +255,7 @@ def main() -> int:
     ins, oos = fig_overfit(summary, m)
     fig_importance()
     P = fig_params()
+    fig_bond()
     print("in-sample R2 by refit:", ins.round(3).to_dict())
     print("OOS R2 by year:", oos.round(3).to_dict())
     if P is not None:

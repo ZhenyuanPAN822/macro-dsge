@@ -4,9 +4,9 @@
 
 Model 1002 = Smets-Wouters 核心 + BGG 金融加速器（企业家、净值、信用利差）+ 随时间变化的通胀目标 + 前瞻指引（6 期预期货币政策冲击）。模型方程、参数和求解全部来自纽约联储官方的 DSGE.jl，本项目不重写模型。
 
-还附带一次严格的美股样本外回测（时点数据、按年重估参数、预先登记），结论是没有找到可用的信号，见[下文](#美股回测)和 [docs/backtest.md](docs/backtest.md)。
+还附带美股和国债的严格样本外回测（时点数据、按年重估参数、预先登记），结论是没有找到可用的信号，见[下文](#美股与国债回测)。
 
-*English: a daily reading of the New York Fed DSGE model (Model 1002, via DSGE.jl) for each sector of the economy, shown in a macOS desktop widget, plus a point-in-time out-of-sample test of whether those readings help predict US stocks (they did not). Docs are in Chinese; AI agents setting this up should follow [安装](#安装给人和-ai-agent).*
+*English: a daily reading of the New York Fed DSGE model (Model 1002, via DSGE.jl) for each sector of the economy, shown in a macOS desktop widget, plus point-in-time, pre-registered out-of-sample tests of whether those readings help time US stocks and Treasuries (no reliable signal found). Docs are in Chinese; AI agents setting this up should follow [安装](#安装给人和-ai-agent).*
 
 ## 安装（给人和 AI agent）
 
@@ -196,11 +196,13 @@ src/macro_dsge/
   secrets.py           从钥匙串或环境变量读 API key
   cli.py               命令行入口（update / backfill / show / keys）
   backtest/            美股回测（见 docs/backtest.md）：pit.py 时点数据、params.py 按年重估参数、
-                       features.py 月度特征、ml.py 滚动训练、evaluate.py 组合与检验、run.py、report.py
-config/backtest.toml   回测的预先登记设定
+                       features.py 月度特征、ml.py 滚动训练、evaluate.py 组合与检验、run.py、report.py、
+                       power.py 功效测试、bond.py 国债回测
+config/backtest.toml   股票回测的预先登记设定
+config/bond_backtest.toml  国债回测的预先登记设定
 config/local.toml      本机设置（LLM 地址和模型名），不进 Git
 results/backtest/      回测结果快照：汇总统计、每月收益、安慰剂、26 个年度参数版本（入库）
-docs/backtest.md       回测报告；docs/backtest/ 是图
+docs/backtest.md       股票回测报告；docs/bond_backtest.md 国债回测报告；docs/backtest/ 是图
 model/estimate_mode.jl 用给定数据估计后验众数（回测的参数版本）
 widget/                桌面小组件与应用（Swift）
   Sources/Shared/      读快照、格式化、小组件界面
@@ -268,11 +270,14 @@ launchd/com.zane.macro-dsge.daily.plist  每日任务模板（schedule.sh 安装
 
 另有 `output/status.json`（`macro-dsge/status@1`），记录最近一次运行是否成功。插件应以它判断数据是否过期。
 
-## 美股回测
+## 美股与国债回测
 
-问题：DSGE 读数能不能帮助预测下个月的美股？用学习模型（梯度提升树 + 随机森林），在 2001 年以来、每个月末当时能拿到的数据和当时估计的参数上滚动训练，2008-01 到 2026-09 做样本外检验。详见 [docs/backtest.md](docs/backtest.md)，数字和参数版本在 [results/backtest/](results/backtest/)。
+问题：DSGE 读数能不能帮助预测下个月的美股和美国国债？只用每个月末当时能拿到的数据（ALFRED 实时版本）和当时估计的模型参数（每年 12 月重估一次，共 26 份），2001 年起滚动训练，2008-02 到 2026-09 做样本外检验。设定都在看结果之前写死。
 
-**结论：没有找到可用的信号。** DSGE 择时的夏普 0.63，低于买入持有（0.69）和 10 个月均线（0.77）；DSGE 行业轮动每年比 12 行业等权少 2.8%。两者都不比打乱特征与收益对应关系的安慰剂好，6 个变体的 Deflated Sharpe 最高只有 0.11。原因主要是宏观读数滞后于股价：大跌时还在场内，转弱后空仓又错过反弹。
+- **股票**（[docs/backtest.md](docs/backtest.md)）：学习模型（梯度提升树 + 随机森林，28 个特征）做择时和行业轮动，都没有跑赢买入持有、10 个月均线或行业等权，也不比安慰剂好。但功效测试表明，这个设计连 R² 4% 的真信号都检不出来，所以它不能证明 DSGE 读数没用。复查发现并修正了 3 个小错误（休市日、一份残缺的数据版本、零利率时期的起点），结论不变。
+- **国债**（[docs/bond_backtest.md](docs/bond_backtest.md)）：只用模型口径的期限溢价和产出缺口，方向按理论固定。两个信号在训练样本里始终是理论方向，但样本外不显著（Clark–West p = 0.056，安慰剂 p = 0.14），交易结果和一直持有 10 年国债差不多。对照的 Fama–Bliss 远期利差样本外 R² +2.2%。
+
+数字、每月收益、安慰剂和 26 个参数版本都在 [results/backtest/](results/backtest/)。
 
 ## 已知局限
 

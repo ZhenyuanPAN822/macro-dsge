@@ -19,6 +19,7 @@ backtest goes back to 2000 and must not let any later information in:
 from __future__ import annotations
 
 import copy
+import dataclasses
 import json
 from datetime import date, datetime
 
@@ -37,6 +38,13 @@ EXCLUDED_SERIES = {"GDI", "GDPNOW", "TFP_DTFP", "TFP_ALPHA"}
 EXCLUDED_OBSERVABLES = ["obs_gdi", "obs_tfp"]
 EXCLUDED_PROXIES = ["obs_gdp"]            # the GDPNow nowcast
 UNREVISED = {"DFF", "DBAA", "DGS10"}      # daily market rates, published the next business day
+# ALFRED occasionally stores a vintage whose history is mostly blank (the 2003-12-23 PCE
+# vintages after the comprehensive revision hold only 2003). A vintage that keeps less
+# than this share of the previous vintage's observations is treated as incomplete.
+TRUNCATED_SHARE = 0.5
+# The Fed reached the zero lower bound on 2008-12-16. The model's ZLB regime starts in
+# 2008Q4 (dated with hindsight), so the expected policy path is withheld before that day.
+ZLB_KNOWN = pd.Timestamp("2008-12-16")
 
 
 def ensure_full_vintages(specs: dict[str, SeriesSpec], key: str, *, refresh: bool = False) -> list[str]:
@@ -109,7 +117,7 @@ class PointInTime:
                 first = t["realtime_start"].min()
                 if day.strftime("%Y-%m-%d") < first:
                     raise ValueError(f"{sid}: no real-time record before {first}")
-                out[sid] = fred_as_of(t, day)
+                out[sid] = complete_as_of(t, day)
             elif spec.provider == "gsw":
                 out[sid] = cur[cur.index <= day - pd.offsets.BDay(GSW_LAG_BDAYS)]
             elif spec.provider == "spf":
@@ -118,11 +126,23 @@ class PointInTime:
                 raise ValueError(f"unexpected provider {spec.provider} for {sid}")
         return out
 
+    def bundle_for(self, bundle: Bundle, day: pd.Timestamp) -> Bundle:
+        """The model as it could be specified on ``day``: before the Fed reached the zero
+        lower bound, the ZLB regime (anticipated policy shocks) has not started yet."""
+        day = pd.Timestamp(day)
+        if day >= ZLB_KNOWN:
+            return bundle
+        later = (day.to_period("Q") + 1).start_time
+        regimes = [(n, max(start, later) if n == "zlb_and_after" else start, qq) for n, start, qq in bundle.regimes]
+        return dataclasses.replace(bundle, regimes=regimes)
+
     def model_data(self, bundle: Bundle, day: pd.Timestamp) -> ModelData:
         """Data for the filter on ``day``: official data plus the current-quarter proxies."""
         day = pd.Timestamp(day)
         data, _ = assemble_data(bundle, self.raw(day), self.specs, day, copy.deepcopy(self.proxy_config))
         _blank(data, EXCLUDED_OBSERVABLES)
+        if day < ZLB_KNOWN:
+            _blank(data, [c for c in data.frame.columns if c.startswith("obs_nominalrate") and c != "obs_nominalrate"])
         return data
 
     def estimation_data(self, bundle: Bundle, day: pd.Timestamp) -> pd.DataFrame:
@@ -142,6 +162,26 @@ class PointInTime:
             frame[c] = full.frame[c].reindex(frame.index)
         frame[EXCLUDED_OBSERVABLES] = np.nan
         return frame.dropna(how="all").reindex(pd.date_range(frame.index[0], frame.dropna(how="all").index.max(), freq="QS"))
+
+
+def complete_as_of(table: pd.DataFrame, day: pd.Timestamp) -> pd.Series:
+    """``fred_as_of``, but skipping vintages that blank most of the history.
+
+    The latest earlier complete vintage was public on ``day``; the blanked history had
+    not been republished yet, so using it adds no information from after ``day``.
+    """
+    d = pd.Timestamp(day)
+    s = fred_as_of(table, d)
+    first = table["realtime_start"].min()
+    while True:
+        start = table.loc[table["realtime_start"] <= d.strftime("%Y-%m-%d"), "realtime_start"].max()
+        before = pd.Timestamp(start) - pd.Timedelta(days=1)
+        if before.strftime("%Y-%m-%d") < first:
+            return s
+        prev = fred_as_of(table, before)
+        if len(s) >= TRUNCATED_SHARE * len(prev):
+            return s
+        d, s = before, prev
 
 
 def _blank(data: ModelData, cols: list[str]) -> None:

@@ -117,6 +117,11 @@ _P = {}
 
 
 def _placebo_init(X, lab, cfg):
+    # one thread per worker: the tree models otherwise start a thread per core in every
+    # worker, and 10 workers x 12 threads spend most of their time switching
+    from threadpoolctl import threadpool_limits
+
+    threadpool_limits(1)
     _P.update(X=X, lab=lab, cfg=cfg)
 
 
@@ -148,12 +153,13 @@ def placebo(kind: str, X, lab, cfg, runs: int, workers: int) -> list[float]:
 
 def subperiods(active: pd.Series, strat: pd.Series, bench: pd.Series) -> list[dict]:
     out = []
+    earned = next_month(pd.DatetimeIndex(active.index))     # split by the month the return is earned
     for a, b in [("2008-01-01", "2013-12-31"), ("2014-01-01", "2019-12-31"), ("2020-01-01", "2026-12-31")]:
-        m = (active.index >= a) & (active.index <= b)
+        m = (earned >= a) & (earned <= b)
         x = active[m].dropna()
         if len(x) < 12:
             continue
-        out.append({"period": f"{a[:4]}–{min(int(b[:4]), x.index.max().year)}", "months": int(len(x)),
+        out.append({"period": f"{a[:4]}–{min(int(b[:4]), earned[m].max().year)}", "months": int(len(x)),
                     "active_ann": float(x.mean() * 12),
                     "strategy_sharpe": float(strat[m].mean() / strat[m].std() * np.sqrt(12)),
                     "benchmark_sharpe": float(bench[m].mean() / bench[m].std() * np.sqrt(12))})
