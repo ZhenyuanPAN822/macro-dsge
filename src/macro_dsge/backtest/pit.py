@@ -37,7 +37,10 @@ FULL_VINTAGE_DIR = RAW_DIR / "alfred_full"
 EXCLUDED_SERIES = {"GDI", "GDPNOW", "TFP_DTFP", "TFP_ALPHA"}
 EXCLUDED_OBSERVABLES = ["obs_gdi", "obs_tfp"]
 EXCLUDED_PROXIES = ["obs_gdp"]            # the GDPNow nowcast
-UNREVISED = {"DFF", "DBAA", "DGS10"}      # daily market rates, published the next business day
+UNREVISED = {"DFF", "DBAA", "DGS10", "DGS3MO", "DGS6MO", "DGS1", "DGS2"}  # daily market rates, published the next business day
+# Live-only proxy options (config/proxies.toml). The backtest was registered with the
+# plain quarter-to-date average and the lagged GSW curve, so they are removed here.
+LIVE_ONLY_PROXY_OPTIONS = ("rest", "bridge")
 # ALFRED occasionally stores a vintage whose history is mostly blank (the 2003-12-23 PCE
 # vintages after the comprehensive revision hold only 2003). A vintage that keeps less
 # than this share of the previous vintage's observations is treated as incomplete.
@@ -45,6 +48,19 @@ TRUNCATED_SHARE = 0.5
 # The Fed reached the zero lower bound on 2008-12-16. The model's ZLB regime starts in
 # 2008Q4 (dated with hindsight), so the expected policy path is withheld before that day.
 ZLB_KNOWN = pd.Timestamp("2008-12-16")
+
+
+def backtest_proxy_config(cfg: dict | None = None) -> dict:
+    """config/proxies.toml as the backtest was registered: no GDPNow, no live-only options,
+    and the GSW publication lag on the policy path."""
+    cfg = copy.deepcopy(cfg) if cfg is not None else load_proxy_config()
+    for name in EXCLUDED_PROXIES:
+        cfg["proxy"].pop(name, None)
+    for spec in cfg["proxy"].values():
+        for opt in LIVE_ONLY_PROXY_OPTIONS:
+            spec.pop(opt, None)
+    cfg["proxy"]["policy_path"]["lag_bdays"] = GSW_LAG_BDAYS
+    return cfg
 
 
 def ensure_full_vintages(specs: dict[str, SeriesSpec], key: str, *, refresh: bool = False) -> list[str]:
@@ -85,11 +101,7 @@ class PointInTime:
                 t = pd.read_csv(FULL_VINTAGE_DIR / f"{sid}.csv", dtype=str)
                 t["value"] = pd.to_numeric(t["value"], errors="coerce")
                 self.tables[sid] = t
-        cfg = load_proxy_config()
-        for name in EXCLUDED_PROXIES:
-            cfg["proxy"].pop(name, None)
-        cfg["proxy"]["policy_path"]["lag_bdays"] = GSW_LAG_BDAYS
-        self.proxy_config = cfg
+        self.proxy_config = backtest_proxy_config()
 
     def first_day(self) -> pd.Timestamp:
         """First day on which every revised FRED series has a real-time record."""

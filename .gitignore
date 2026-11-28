@@ -6,9 +6,9 @@ __pycache__/
 
 # Downloaded data and generated outputs stay local
 # (results/backtest/ is the published copy of the backtest results)
-data/
-output/
-logs/
+/data/
+/output/
+/logs/
 
 # Julia build artifacts
 model/Manifest-v*.toml

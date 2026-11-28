@@ -100,6 +100,26 @@ provider = "fred"
 freq = "D"
 desc = "10 年期国债收益率（日度，用于当季利差信号）"
 
+[series.DGS3MO]
+provider = "fred"
+freq = "D"
+desc = "3 个月期国债收益率（日度，只用于把 GSW 预期利率路径延伸到最新一天）"
+
+[series.DGS6MO]
+provider = "fred"
+freq = "D"
+desc = "6 个月期国债收益率（日度，同上）"
+
+[series.DGS1]
+provider = "fred"
+freq = "D"
+desc = "1 年期国债收益率（日度，同上）"
+
+[series.DGS2]
+provider = "fred"
+freq = "D"
+desc = "2 年期国债收益率（日度，同上）"
+
 [series.GDPNOW]
 provider = "fred"
 freq = "Q"

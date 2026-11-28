@@ -86,3 +86,67 @@ def test_svensson_formula_reproduces_published_gsw_yields():
     for m in (2, 10):
         fitted = px.svensson_zero(float(m), *params)
         np.testing.assert_allclose(fitted, gsw[f"SVENY{m:02d}"].values, atol=1e-3)
+
+
+def test_expected_average_fills_the_rest_of_the_quarter_with_the_latest_value():
+    window = pd.Series([2.0, 2.0, 2.0, 3.0])
+    assert px._expected_average(window, 0.4, None) == pytest.approx(2.25)
+    # 40% of the quarter at the average so far, 60% at the latest value.
+    assert px._expected_average(window, 0.4, "last") == pytest.approx(0.4 * 2.25 + 0.6 * 3.0)
+    assert px._expected_average(window, 1.0, "last") == pytest.approx(2.25)
+    with pytest.raises(ValueError):
+        px._expected_average(window, 0.4, "first")
+
+
+def test_latest_day_moves_the_estimate_and_errors_are_recalibrated():
+    """A rate that steps once a quarter: the estimate with ``rest = "last"`` follows the
+    step on the day it happens, and its backtested error is smaller."""
+    as_of = pd.Timestamp("2026-11-13")
+    # Each quarter the rate is 2.0 until mid-quarter, then jumps to a quarter-specific level.
+    def rate(d):
+        q = d.to_period("Q")
+        level = 2.0 + 0.5 * ((q.year * 4 + q.quarter) % 3)
+        return level if d.day > 10 and d.month % 3 == 2 else (2.0 if d.month % 3 == 1 else level)
+    raw = _raw(as_of)
+    raw["DFF"] = _daily("1985-01-01", as_of, rate)
+    official = _official(raw, "2026-07-01")
+    cfg = _config()
+    plain = {p.observable: p for p in px.build_proxies(official, raw, as_of, cfg)}["obs_nominalrate"]
+    cfg["proxy"]["obs_nominalrate"]["rest"] = "last"
+    filled = {p.observable: p for p in px.build_proxies(official, raw, as_of, cfg)}["obs_nominalrate"]
+    assert "其余按最新值" in filled.coverage
+    assert filled.noise_var < plain.noise_var
+    true_q = rate(pd.Timestamp("2026-12-15")) / 4
+    assert abs(filled.value - true_q) < abs(plain.value - true_q) + 1e-9
+
+
+def test_bridge_carries_the_last_value_with_daily_changes():
+    base = pd.Series([4.0, 4.1], index=pd.to_datetime(["2026-11-19", "2026-11-20"]))
+    daily = pd.Series([3.9, 3.95, 3.90, 3.80],
+                      index=pd.to_datetime(["2026-11-19", "2026-11-20", "2026-11-23", "2026-11-24"]))
+    out = px.bridge(base, daily)
+    assert list(out.index[-2:]) == list(pd.to_datetime(["2026-11-23", "2026-11-24"]))
+    np.testing.assert_allclose(out.values, [4.0, 4.1, 4.05, 3.95])
+    # Nothing newer than the base: unchanged.
+    assert px.bridge(base, daily[daily.index <= "2026-11-20"]).equals(base)
+
+
+def test_cmt_forwards_on_a_flat_curve_equal_the_yield():
+    idx = pd.bdate_range("2026-11-16", "2026-11-20")
+    raw = {sid: pd.Series(4.0, index=idx) for sid in px.CMT_SERIES.values()}
+    fwd = px.cmt_forward_paths(raw, 6)
+    assert list(fwd.columns) == [f"obs_nominalrate{h}" for h in range(1, 7)]
+    np.testing.assert_allclose(fwd.values, 4.0)
+    assert px.cmt_forward_paths({}, 6).empty
+
+
+def test_backtest_keeps_the_registered_proxies():
+    from macro_dsge.backtest.pit import GSW_LAG_BDAYS, backtest_proxy_config
+
+    live = px.load_proxy_config()
+    assert any("rest" in spec or "bridge" in spec for spec in live["proxy"].values())
+    cfg = backtest_proxy_config(live)
+    assert "obs_gdp" not in cfg["proxy"]
+    assert all("rest" not in spec and "bridge" not in spec for spec in cfg["proxy"].values())
+    assert cfg["proxy"]["policy_path"]["lag_bdays"] == GSW_LAG_BDAYS
+    assert "rest" in live["proxy"]["obs_nominalrate"]   # the live config itself is untouched

@@ -6,11 +6,17 @@
 # 和事后公布的官方值比较。
 #
 # method:
-#   partial_average  季内至今的均值（利率、利差类）
+#   partial_average  季内均值的估计（利率、利差类）：已过去的天数用实际均值，
+#                    rest = "last" 时剩下的天数按最新值（利率日度上接近随机游走）。
+#                    1990 年以来回测，季度过半时误差标准差比只用“至今均值”小约四成，
+#                    而且最新的日度变动能传进模型；不设 rest 就是至今均值（回测登记的做法）。
+#                    bridge = 某个 FRED 日度序列：GSW 每周才公布一次，之后的日子按该序列的日变动延伸。
 #   partial_growth   季内已公布月份均值相对上季均值的增长（通胀、消费）
 #   partial_level    季内已公布月份的水平（工时）
 #   nowcast          外部即时预测（GDPNow），误差按季内进度从 rmse_start 收窄到 rmse_final
-#   policy_path      GSW 收益率曲线推出的未来 1–6 季预期政策利率（替代纽约联储用的 OIS）
+#   policy_path      GSW 收益率曲线推出的未来 1–6 季预期政策利率（替代纽约联储用的 OIS）；
+#                    bridge = "cmt" 时，GSW 最后一天之后按 FRED 3 月、6 月、1 年、2 年期国债收益率
+#                    推出的同期限远期利率的日变动延伸；rest 同上。
 #
 # transform（转成模型单位）:
 #   rate               年化 % → 季度利率（除以 4）
@@ -25,20 +31,24 @@
 method = "partial_average"
 series = ["DFF"]
 transform = "rate"
-desc = "季内至今有效联邦基金利率均值"
+rest = "last"
+desc = "有效联邦基金利率的当季均值（季内至今 + 其余按最新值）"
 
 [proxy.obs_spread]
 method = "partial_average"
 series = ["DBAA", "DGS10"]
 combine = "diff"
 transform = "rate"
-desc = "季内至今 Baa 公司债与 10 年国债利差均值（日度）"
+rest = "last"
+desc = "Baa 公司债与 10 年国债利差的当季均值（日度，季内至今 + 其余按最新值）"
 
 [proxy.obs_longrate]
 method = "partial_average"
 series = ["SVENY10"]
 transform = "rate"
-desc = "季内至今 10 年期零息国债收益率均值"
+rest = "last"
+bridge = "DGS10"
+desc = "10 年期零息国债收益率的当季均值（GSW，最后一周按 10 年期国债日变动延伸）"
 
 [proxy.obs_corepce]
 method = "partial_growth"
@@ -72,6 +82,8 @@ method = "policy_path"
 series = ["GSW"]
 horizons = 6
 noise_annual_bp = 15   # 期限溢价和国债-OIS 基差带来的误差，年化基点
+rest = "last"
+bridge = "cmt"
 history_start = "2008-10-01"
 desc = "GSW 零息曲线隐含的未来 1–6 季平均远期利率，代替 OIS 预期路径"
 
