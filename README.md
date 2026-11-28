@@ -4,9 +4,11 @@
 
 Model 1002 = Smets-Wouters 核心 + BGG 金融加速器（企业家、净值、信用利差）+ 随时间变化的通胀目标 + 前瞻指引（6 期预期货币政策冲击）。模型方程、参数和求解全部来自纽约联储官方的 DSGE.jl，本项目不重写模型。
 
-还附带美股和国债的严格样本外回测（时点数据、按年重估参数、预先登记），结论是没有找到可用的信号，见[下文](#美股与国债回测)。
+还附带两组严格的实时检验（时点数据、按年重估参数、预先登记）：
+- [这个模型到底有什么用](#这个模型到底有什么用)：它能预测利率，通胀预测与最好的简单方法持平，不能预测 GDP；“变化”的读数可靠，“水平”的读数不可靠。
+- [美股与国债回测](#美股与国债回测)：没有找到可以交易的信号。
 
-*English: a daily reading of the New York Fed DSGE model (Model 1002, via DSGE.jl) for each sector of the economy, shown in a macOS desktop widget, plus point-in-time, pre-registered out-of-sample tests of whether those readings help time US stocks and Treasuries (no reliable signal found). Docs are in Chinese; AI agents setting this up should follow [安装](#安装给人和-ai-agent).*
+*English: a daily reading of the New York Fed DSGE model (Model 1002, via DSGE.jl) for each sector of the economy, shown in a macOS desktop widget, plus point-in-time, pre-registered real-time tests of what the model is good for: it forecasts the policy rate, ties simple benchmarks on core inflation, fails on GDP growth, and gives no tradable signal for US stocks or Treasuries. Docs are in Chinese; AI agents setting this up should follow [安装](#安装给人和-ai-agent).*
 
 ## 安装（给人和 AI agent）
 
@@ -87,7 +89,7 @@ scripts/schedule.sh uninstall   # 停用
 
 “本周”不用等攒够一周：过去每一天的快照，都可以用那天实际能看到的数据重建，就像股票的周线可以从历史行情直接算出来。
 
-- **FRED 序列（17 条，含 GDP、PCE、就业、利率、GDPNow）**：用 FRED API 的实时版本记录（ALFRED）。每个数值首次公布的日期和每次修订都有记录，所以“某天能看到什么”是精确的。例如 10 月核心 PCE 在 2026-11-25 公布，11-24 的快照里就没有它。
+- **FRED 序列（21 条，含 GDP、PCE、就业、利率、GDPNow）**：用 FRED API 的实时版本记录（ALFRED）。每个数值首次公布的日期和每次修订都有记录，所以“某天能看到什么”是精确的。例如 10 月核心 PCE 在 2026-11-25 公布，11-24 的快照里就没有它。
 - **GSW 收益率曲线**：只有最新文件，按“观测日后 3 个工作日才能看到”处理。
 - **SPF 通胀预期**：按每季第二个月 15 日左右公布处理。
 - **Fernald TFP**：按文件里的生成日期，之前的日子去掉最近一季。
@@ -99,7 +101,8 @@ scripts/schedule.sh uninstall   # 停用
 - **今日**：与该日期之前最近一份快照比较。
 - **本周**：与 7 天前或更早的最近一份快照比较。历史不满一周时，用最早的一份，`compare.week.days` 会写明实际相隔几天。
 - 变化单位都是百分点。对比日落在上一季度时，`quarter_changed` 为真：这时模型估计的已经是新一季，变化里含换季的影响。
-- 平常日子的变化通常很小，因为一天的利率数据只是当季日均值里的一天；公布就业、PCE、GDP 或 GDPNow 更新的日子才会有明显变动。看“本周”比看“今日”更有信息量。
+- 利率、利差每天都会传进模型（见下面“当季代理”）：一般交易日里金融、长期锚、家庭这几个和市场利率相连的部门会动；厂商、供给、外需主要在公布就业、PCE、GDP 或 GDPNow 的日子动。周末、节假日和 FRED 没发新数据的日子（感恩节那周常见）显示“基本不变”是正常的。
+- 2026-11-27 之前，当季利率只用季内至今的均值，一天的新数据只占几十分之一，结果几乎每天都“基本不变”（10-28 至 11-24 的 20 个工作日里有 18 天七个部门全都不变；改后只剩 4 天，都是没有新数据的日子）。旧快照留在本机 `output/archive/`，最近 30 天已按新做法从当时的数据重建。
 
 ## 桌面小组件
 
@@ -202,7 +205,9 @@ config/backtest.toml   股票回测的预先登记设定
 config/bond_backtest.toml  国债回测的预先登记设定
 config/local.toml      本机设置（LLM 地址和模型名），不进 Git
 results/backtest/      回测结果快照：汇总统计、每月收益、安慰剂、26 个年度参数版本（入库）
+results/dsge_value/    “模型有什么用”四级检验的结果快照（入库）
 docs/backtest.md       股票回测报告；docs/bond_backtest.md 国债回测报告；docs/backtest/ 是图
+docs/dsge_value.md     四级检验报告（预测、实时估计、冲击验证、资产）；docs/dsge_value/ 是图
 model/estimate_mode.jl 用给定数据估计后验众数（回测的参数版本）
 widget/                桌面小组件与应用（Swift）
   Sources/Shared/      读快照、格式化、小组件界面
@@ -241,7 +246,12 @@ launchd/com.zane.macro-dsge.daily.plist  每日任务模板（schedule.sh 安装
 | TFP | 旧金山联储 Fernald 季度 TFP | 口径相同，直接取原始文件 |
 | 未来 1–6 季预期政策利率 | GSW 曲线推出的远期利率（2008Q4 起） | 纽约联储用 OIS（付费数据）；这里含少量期限溢价，给了 15bp 的测量误差 |
 
-当季代理（混频）见 `config/proxies.toml`：利率和利差取季内至今的日度均值，核心 PCE、消费和工时用已公布的月份，GDP 用亚特兰大联储 GDPNow。每个代理的偏差和误差方差，都通过历史回测估计（1990 年起，排除 2020Q2–2021Q1），然后以测量误差的形式进入卡尔曼滤波。季度官方数据一公布，就替换掉代理值。
+当季代理（混频）见 `config/proxies.toml`：
+- 利率和利差：模型要的是整季的日均值。已经过去的日子用实际均值，剩下的日子按最新值（利率日度上接近随机游走）。1990 年以来回测，季度过半时这样估计的误差标准差比只用季内至今的均值小约四成（季度 62% 处：联邦基金利率 8.5→5.2bp，信用利差 8.8→5.4bp，10 年期 11.2→6.4bp），最新一天的变动也能传进模型。
+- GSW 收益率曲线每周才公布一次。10 年期利率和未来 1–6 季预期政策利率在 GSW 最后一天之后，按 FRED 的国债恒定期限收益率（10 年；3 个月、6 个月、1 年、2 年）的日变动延伸。
+- 核心 PCE、消费和工时用已公布的月份，GDP 用亚特兰大联储 GDPNow。
+- 每个代理的偏差和误差方差，都通过历史回测估计（1990 年起，排除 2020Q2–2021Q1），然后以测量误差的形式进入卡尔曼滤波。季度官方数据一公布，就替换掉代理值。
+- 回测（`backtest/pit.py` 的 `backtest_proxy_config`）去掉了“其余按最新值”和延伸两项，保持登记时的做法，已发布的回测结果不受影响。
 
 ## 快照内容（给插件用）
 
@@ -270,6 +280,23 @@ launchd/com.zane.macro-dsge.daily.plist  每日任务模板（schedule.sh 安装
 
 另有 `output/status.json`（`macro-dsge/status@1`），记录最近一次运行是否成功。插件应以它判断数据是否过期。
 
+## 这个模型到底有什么用
+
+[docs/dsge_value.md](docs/dsge_value.md) 一级一级地检验（2001–2026 年，104 个季度时点，设定预先登记，代码先经独立审查）：
+
+| 用途 | 结论 |
+|---|---|
+| 预测政策利率 | 有用：未来 0–4 个季度的 RMSE 比“利率不变”低约 25%，比 AR 低约 15% |
+| 预测核心通胀 | 与“过去 4 季均值”和专业预测者（SPF）持平，略好于 AR |
+| 预测 GDP 增长 | 没用：去掉疫情季度后，比“过去 10 年均值”差 10%–25% |
+| 判断当季 | 远不如 SPF：当季 GDP 的 RMSE 是它的 1.6–1.9 倍 |
+| 实时估计的变化 | 可靠：产出缺口 4 季变化与事后估计的相关 0.96（HP 滤波 0.88） |
+| 实时估计的水平 | 不可靠：实时的产出缺口平均比事后估计低 2.9 个百分点，而且基本跟着人均工时走（相关 0.96） |
+| 识别技术冲击 | 对上一半：不看 TFP 数据，推断值与实测 TFP 的相关约 0.5 |
+| 资产择时 | 模型期限溢价在 2001 年以前显著预测国债收益，实时样本里失效；股票没有信号 |
+
+所以小组件上最可信的是“今日、本周往哪个方向变”和预期利率路径；“相对稳态的位置”和冲击归因只能当作模型的解读。
+
 ## 美股与国债回测
 
 问题：DSGE 读数能不能帮助预测下个月的美股和美国国债？只用每个月末当时能拿到的数据（ALFRED 实时版本）和当时估计的模型参数（每年 12 月重估一次，共 26 份），2001 年起滚动训练，2008-02 到 2026-09 做样本外检验。设定都在看结果之前写死。
@@ -282,10 +309,11 @@ launchd/com.zane.macro-dsge.daily.plist  每日任务模板（schedule.sh 安装
 ## 已知局限
 
 - **参数**：用的是 DSGE.jl 自带的 Model 1002 取值，即纽约联储较早一次估计的后验众数，还没有用最新数据重新估计。DSGE.jl 自带 SMC 估计器，重新估计要几个小时到一天。回测里已经按年重新估计了后验众数（`model/estimate_mode.jl`，`data/backtest/params/`），每日运行还没有换用。
-- **工时趋势**：模型把人均工时当作平稳变量。2010 年后人口老龄化使工时比长期均值低约 5%，所以产出缺口、工时、边际成本等指标的水平明显偏负，外生需求 g 也吸收了一部分趋势差异。看每天的变化，比看水平更可靠。
+- **工时趋势**：模型把人均工时当作平稳变量。2010 年后人口老龄化使工时比长期均值低约 5%，所以产出缺口、工时、边际成本等指标的水平明显偏负，外生需求 g 也吸收了一部分趋势差异。模型的产出缺口与人均工时的相关达 0.96，实时估计的水平平均比事后估计低 2.9 个百分点（[docs/dsge_value.md](docs/dsge_value.md#二实时估计站不站得住)）。产出缺口和通胀锚的变化比水平可靠；自然利率和实际利率缺口的变化并不比水平更稳。
+- **期限溢价的趋势**：模型假定长期利率围绕预期政策利率路径波动、偏离的均值不变。2000 年以后实际的偏离持续低于此前的均值，所以按模型口径的期限溢价做国债择时在实时样本里失效。
 - **数据回溯**：`macro-dsge backfill` 对 FRED 序列是精确的时点数据；GSW、SPF、Fernald 只能按公布规则近似，旧值的修订无法撤回。`update --as-of` 回到过去时仍用现在的数据版本，回看历史请用 `backfill`。
 - **混频方式**：目前是季度模型加当季代理测量误差，没有改写成月度状态空间。
-- **每日变化的含义**：当季利率、利差用季内日均值，所以一天的新数据只让估计挪动很少；这是季度模型的正常表现，不是没更新。
+- **每日变化的含义**：模型是季度的，一天的利率变动只改变它对“整季均值”的估计，再经过测量误差的折扣，所以单日的结构读数变化仍然比“本周”小。FRED 的日度利率次日才公布（Baa 利差有时更晚），早上的运行看到的通常是前两个交易日的数据。
 
 ## 修改模型的流程
 

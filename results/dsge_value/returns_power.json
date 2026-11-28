@@ -1,0 +1,85 @@
+{
+ "config_hash": "a8049f4551f3",
+ "results": [
+  {
+   "asset": "stock",
+   "feature": "gap",
+   "true_r2": 0.01,
+   "sims": 300,
+   "n_fresh": 143,
+   "n_real_time": 102,
+   "fresh_detected": 0.24666666666666667,
+   "real_time_detected": 0.28
+  },
+  {
+   "asset": "stock",
+   "feature": "gap",
+   "true_r2": 0.02,
+   "sims": 300,
+   "n_fresh": 143,
+   "n_real_time": 102,
+   "fresh_detected": 0.33666666666666667,
+   "real_time_detected": 0.47333333333333333
+  },
+  {
+   "asset": "stock",
+   "feature": "gap",
+   "true_r2": 0.03,
+   "sims": 300,
+   "n_fresh": 143,
+   "n_real_time": 102,
+   "fresh_detected": 0.43,
+   "real_time_detected": 0.5866666666666667
+  },
+  {
+   "asset": "stock",
+   "feature": "gap",
+   "true_r2": 0.05,
+   "sims": 300,
+   "n_fresh": 143,
+   "n_real_time": 102,
+   "fresh_detected": 0.63,
+   "real_time_detected": 0.8433333333333334
+  },
+  {
+   "asset": "bond",
+   "feature": "tp10",
+   "true_r2": 0.01,
+   "sims": 300,
+   "n_fresh": 116,
+   "n_real_time": 102,
+   "fresh_detected": 0.25333333333333335,
+   "real_time_detected": 0.25333333333333335
+  },
+  {
+   "asset": "bond",
+   "feature": "tp10",
+   "true_r2": 0.02,
+   "sims": 300,
+   "n_fresh": 116,
+   "n_real_time": 102,
+   "fresh_detected": 0.32666666666666666,
+   "real_time_detected": 0.42
+  },
+  {
+   "asset": "bond",
+   "feature": "tp10",
+   "true_r2": 0.03,
+   "sims": 300,
+   "n_fresh": 116,
+   "n_real_time": 102,
+   "fresh_detected": 0.4633333333333333,
+   "real_time_detected": 0.5833333333333334
+  },
+  {
+   "asset": "bond",
+   "feature": "tp10",
+   "true_r2": 0.05,
+   "sims": 300,
+   "n_fresh": 116,
+   "n_real_time": 102,
+   "fresh_detected": 0.6133333333333333,
+   "real_time_detected": 0.7466666666666667
+  }
+ ]
+}
